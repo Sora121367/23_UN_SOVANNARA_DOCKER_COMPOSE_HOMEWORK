@@ -21,7 +21,7 @@ services:
     ports:
       - "5433:5432"
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql/
     environment:
       POSTGRES_USER: ${DB_USERNAME}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
@@ -29,5 +29,60 @@ services:
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME} -d ${DB_NAME}"]
 
+  postgresql_keycloak:
+    image: postgres:18-alpine
+    volumes:
+      - pg_keycloak:/var/lib/postgresql/
+    environment:
+      POSTGRES_USER: db_keycloak
+      POSTGRES_PASSWORD: 123
+      POSTGRES_DB: keycloak
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pg_keycloak -d keycloak"]
+    networks:
+      - keycloak_network
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.7.0-0
+    command: start-dev
+    environment:
+      KC_DB: postgres
+      KC_DB_URL_HOST: postgresql_keycloak
+      KC_DB_URL_DATABASE: keycloak
+      KC_DB_USERNAME: db_keycloak
+      KC_DB_PASSWORD: 123
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    ports:
+      - "8080:8080"
+      - "8443:8443"
+    depends_on:
+      postgresql_keycloak:
+        condition: service_healthy
+    networks:
+      - keycloak_network
+  rabbit_mq:
+    image: rabbitmq:4.3-management-alpine
+    ports:
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: admin
+      RABBITMQ_DEFAULT_PASS: 123
+  rustfs:
+    image: rustfs/rustfs:latest
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_CONSOLE_ENABLE: true
+      RUSTFS_ACCESS_KEY: rustfsadmin
+      RUSTFS_SECRET_KEY: 123
+
 volumes:
   pgdata:
+  pg_keycloak:
+
+networks:
+  keycloak_network:
